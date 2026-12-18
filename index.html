@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Nexa Smart Shop</title>
+<meta name="theme-color" content="#0d1b2a">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<style>
+*{box-sizing:border-box}body{margin:0;font-family:Segoe UI,Arial,sans-serif;background:#f4f6f9;color:#16222e}
+header{background:#0d1b2a;color:#fff;padding:16px 20px;display:flex;align-items:center;gap:14px}
+header img{width:48px;height:48px;border-radius:10px}header h1{margin:0;font-size:22px}header p{margin:2px 0 0;opacity:.8;font-size:13px}
+nav{display:flex;gap:8px;padding:12px 16px;flex-wrap:wrap;background:#fff;border-bottom:1px solid #dde3ea;position:sticky;top:0}
+nav button{border:1px solid #c9d3df;background:#fff;padding:8px 14px;border-radius:20px;cursor:pointer;font-size:14px}
+nav button.active{background:#0d6e4f;color:#fff;border-color:#0d6e4f}
+main{padding:16px;max-width:980px;margin:auto}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px}
+.card{background:#fff;border-radius:14px;padding:16px;box-shadow:0 1px 4px rgba(0,0,0,.08)}
+.card h3{margin:0 0 6px;font-size:13px;color:#5a6b7a;text-transform:uppercase;letter-spacing:.5px}
+.big{font-size:26px;font-weight:700}.warn{color:#b3261e}.ok{color:#0d6e4f}
+section{display:none}section.active{display:block}
+input,select{padding:9px;border:1px solid #c9d3df;border-radius:8px;margin:4px 4px 4px 0;font-size:14px}
+button.act{background:#0d6e4f;color:#fff;border:0;padding:9px 16px;border-radius:8px;cursor:pointer}
+button.small{padding:5px 10px;font-size:12px}
+table{width:100%;border-collapse:collapse;background:#fff;border-radius:12px;overflow:hidden}
+th,td{padding:10px;text-align:left;border-bottom:1px solid #e6ebf0;font-size:14px}
+a.wa{background:#25d366;color:#fff;padding:5px 10px;border-radius:14px;text-decoration:none;font-size:12px}
+@media print{nav,header,.noprint{display:none}section{display:none!important}#invoiceSec{display:block!important}}
+</style>
+</head>
+<body>
+<header><img src="icons/icon-192.png" alt="Nexa"><div><h1>Nexa Smart Shop</h1><p>Customer ledger, stock, sales and invoices for small shops</p></div></header>
+<nav>
+<button data-t="dash" class="active">Dashboard</button><button data-t="ledger">Customer Ledger</button>
+<button data-t="stock">Stock</button><button data-t="sales">Sales &amp; Expenses</button><button data-t="invoiceSec">Invoice</button>
+</nav>
+<main>
+<section id="dash" class="active"><div class="grid" id="widgets"></div>
+<div class="card" style="margin-top:12px"><h3>Low Stock Alerts</h3><div id="lowStock"></div></div></section>
+<section id="ledger"><div class="card noprint"><h3>Add Customer</h3>
+<input id="cName" placeholder="Customer name"><input id="cPhone" placeholder="Phone (92...)">
+<input id="cBal" type="number" placeholder="Opening balance"><button class="act" onclick="addCustomer()">Add</button></div>
+<div style="height:12px"></div><table><thead><tr><th>Customer</th><th>Balance Due</th><th>Payment</th><th>Reminder</th></tr></thead><tbody id="custRows"></tbody></table></section>
+<section id="stock"><div class="card noprint"><h3>Add Item</h3>
+<input id="sName" placeholder="Item name"><input id="sQty" type="number" placeholder="Quantity">
+<input id="sPrice" type="number" placeholder="Sale price"><input id="sLow" type="number" placeholder="Low stock at">
+<button class="act" onclick="addStock()">Add</button></div><div style="height:12px"></div>
+<table><thead><tr><th>Item</th><th>Qty</th><th>Price</th><th>Status</th><th></th></tr></thead><tbody id="stockRows"></tbody></table></section>
+<section id="sales"><div class="card noprint"><h3>Add Entry</h3>
+<select id="eType"><option value="sale">Sale</option><option value="expense">Expense</option></select>
+<input id="eNote" placeholder="Note"><input id="eAmt" type="number" placeholder="Amount">
+<button class="act" onclick="addEntry()">Add</button></div><div style="height:12px"></div>
+<div class="grid" id="salesWidgets"></div><div style="height:12px"></div>
+<table><thead><tr><th>Date</th><th>Type</th><th>Note</th><th>Amount</th></tr></thead><tbody id="entryRows"></tbody></table></section>
+<section id="invoiceSec"><div class="card noprint"><h3>Create Invoice</h3>
+<input id="iCust" placeholder="Customer name"><input id="iItem" placeholder="Item">
+<input id="iQty" type="number" placeholder="Qty" value="1"><input id="iPrice" type="number" placeholder="Price">
+<button class="act" onclick="makeInvoice()">Generate</button>
+<button class="act" onclick="window.print()">Print / Save PDF</button></div>
+<div class="card" id="invoiceOut" style="margin-top:12px">Your invoice will appear here.</div></section>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+const store={get(k,d){try{return JSON.parse(localStorage.getItem('nss_'+k))||d}catch(e){return d}},set(k,v){localStorage.setItem('nss_'+k,JSON.stringify(v))}};
+let customers=store.get('customers',[]),stock=store.get('stock',[]),entries=store.get('entries',[]);
+const money=n=>'Rs '+Number(n||0).toLocaleString();
+document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{document.querySelectorAll('nav button,section').forEach(x=>x.classList.remove('active'));b.classList.add('active');$(b.dataset.t).classList.add('active');render()});
+function save(){store.set('customers',customers);store.set('stock',stock);store.set('entries',entries)}
+function addCustomer(){const n=$('cName').value.trim();if(!n)return alert('Enter customer name');customers.push({name:n,phone:$('cPhone').value.trim(),balance:+$('cBal').value||0});$('cName').value=$('cPhone').value=$('cBal').value='';save();render()}
+function pay(i){const a=prompt('Payment received from '+customers[i].name);if(a===null)return;customers[i].balance=Math.max(0,customers[i].balance-(+a||0));save();render()}
+function addStock(){const n=$('sName').value.trim();if(!n)return alert('Enter item name');stock.push({name:n,qty:+$('sQty').value||0,price:+$('sPrice').value||0,low:+$('sLow').value||5});save();render()}
+function sell(i){if(stock[i].qty>0){stock[i].qty--;entries.push({date:new Date().toISOString().slice(0,10),type:'sale',note:stock[i].name,amount:stock[i].price})}save();render()}
+function addEntry(){const a=+$('eAmt').value;if(!a)return alert('Enter amount');entries.push({date:new Date().toISOString().slice(0,10),type:$('eType').value,note:$('eNote').value,amount:a});save();render()}
+function makeInvoice(){const q=+$('iQty').value||1,p=+$('iPrice').value||0;$('invoiceOut').innerHTML='<h2>Nexa Smart Shop - Invoice</h2><p>Date: '+new Date().toLocaleDateString()+'<br>Customer: '+($('iCust').value||'-')+'</p><table><tr><th>Item</th><th>Qty</th><th>Price</th><th>Total</th></tr><tr><td>'+$('iItem').value+'</td><td>'+q+'</td><td>'+money(p)+'</td><td>'+money(q*p)+'</td></tr></table><h3>Total Due: '+money(q*p)+'</h3><p>Thank you for shopping with us.</p>'}
+function render(){
+const today=new Date().toISOString().slice(0,10);
+const tSales=entries.filter(e=>e.date===today&&e.type==='sale').reduce((s,e)=>s+e.amount,0);
+const tExp=entries.filter(e=>e.date===today&&e.type==='expense').reduce((s,e)=>s+e.amount,0);
+const due=customers.reduce((s,c)=>s+c.balance,0);
+const low=stock.filter(s=>s.qty<=s.low);
+$('widgets').innerHTML=[['Today Sales',money(tSales),'ok'],['Today Expenses',money(tExp),'warn'],['Today Profit',money(tSales-tExp),tSales-tExp>=0?'ok':'warn'],['Total Customer Due',money(due),''],['Customers',customers.length,''],['Stock Items',stock.length,''],['Low Stock Items',low.length,low.length?'warn':'ok']].map(w=>'<div class="card"><h3>'+w[0]+'</h3><div class="big '+w[2]+'">'+w[1]+'</div></div>').join('');
+$('lowStock').innerHTML=low.length?low.map(s=>'<p class="warn">'+s.name+' - only '+s.qty+' left</p>').join(''):'<p class="ok">All stock levels are healthy.</p>';
+$('custRows').innerHTML=customers.map((c,i)=>'<tr><td>'+c.name+'</td><td>'+money(c.balance)+'</td><td><button class="act small" onclick="pay('+i+')">Record Payment</button></td><td>'+(c.phone?'<a class="wa" target="_blank" href="https://wa.me/'+c.phone.replace(/[^0-9]/g,'')+'?text='+encodeURIComponent('Assalamu Alaikum '+c.name+', your balance of '+money(c.balance)+' is due at our shop. Please pay at your convenience. Thank you.')+'">WhatsApp Reminder</a>':'-')+'</td></tr>').join('')||'<tr><td colspan="4">No customers yet.</td></tr>';
+$('stockRows').innerHTML=stock.map((s,i)=>'<tr><td>'+s.name+'</td><td>'+s.qty+'</td><td>'+money(s.price)+'</td><td class="'+(s.qty<=s.low?'warn':'ok')+'">'+(s.qty<=s.low?'Low stock':'OK')+'</td><td><button class="act small" onclick="sell('+i+')">Sell 1</button></td></tr>').join('')||'<tr><td colspan="5">No stock yet.</td></tr>';
+$('salesWidgets').innerHTML=[['Today Sales',money(tSales)],['Today Expenses',money(tExp)],['Today Profit',money(tSales-tExp)]].map(w=>'<div class="card"><h3>'+w[0]+'</h3><div class="big">'+w[1]+'</div></div>').join('');
+$('entryRows').innerHTML=entries.slice().reverse().map(e=>'<tr><td>'+e.date+'</td><td>'+e.type+'</td><td>'+e.note+'</td><td>'+money(e.amount)+'</td></tr>').join('')||'<tr><td colspan="4">No entries yet.</td></tr>';
+}
+render();
+if('serviceWorker' in navigator){navigator.serviceWorker.register('sw.js').catch(()=>{})}
+</script>
+</body>
+</html>
